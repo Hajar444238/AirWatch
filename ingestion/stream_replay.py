@@ -20,7 +20,7 @@ df = pd.read_csv(csv_file)
 station = csv_file.stem.replace("PRSA_Data_", "").replace("_20130301-20170228", "")
 df["station"] = station
 # Test court : on ne garde que les 60 premières mesures
-df = df.head(60)
+df = df.head(int(sys.argv[2]) if len(sys.argv) > 2 else 60)
 
 for row in df.to_dict("records"):
     event = {k: None if pd.isna(v) else v for k, v in row.items()}
