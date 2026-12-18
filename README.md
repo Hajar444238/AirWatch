@@ -4,145 +4,163 @@
 
 **AirWatch** est une plateforme Big Data dédiée à la surveillance, à l'analyse et à la prévision de la qualité de l'air.
 
-Le projet vise à concevoir une architecture distribuée capable de collecter, stocker et traiter de grands volumes de données environnementales provenant de différentes stations de surveillance.
+Le projet met en œuvre une architecture distribuée permettant de collecter, stocker et traiter des données environnementales provenant de plusieurs stations de surveillance. Il combine le traitement historique (Batch) et le traitement des flux en continu (Streaming), avec un modèle de Machine Learning pour prévoir la concentration de PM2.5.
 
-En exploitant les technologies Big Data, le traitement des flux de données et les techniques de Machine Learning, AirWatch ambitionne de fournir des informations pertinentes sur l'évolution de la pollution atmosphérique et d'anticiper les variations de la concentration des polluants.
+Les résultats sont stockés dans PostgreSQL et exploités à travers des dashboards interactifs réalisés avec Grafana.
 
 ## 2. Problématique
 
-La pollution atmosphérique représente un enjeu environnemental et sanitaire majeur. Les stations de surveillance génèrent des volumes importants de données qui nécessitent des mécanismes adaptés pour leur collecte, leur stockage et leur analyse.
+Les stations de surveillance environnementale génèrent des volumes importants de données qui nécessitent des mécanismes adaptés de collecte, de stockage et de traitement.
 
-Les approches traditionnelles de traitement des données peuvent présenter des limites face à la diversité, au volume et à la fréquence de ces informations.
+**Comment concevoir une plateforme Big Data capable de traiter des données environnementales à grande échelle, d'analyser l'évolution de la pollution atmosphérique et de prévoir les concentrations de PM2.5 ?**
 
-**Comment concevoir une plateforme Big Data capable de collecter et de traiter efficacement des données environnementales à grande échelle, tout en permettant le suivi de la qualité de l'air et la prévision des niveaux de pollution ?**
+## 3. Objectifs
 
-## 3. Objectifs du projet
-
-AirWatch poursuit plusieurs objectifs :
-
-- Concevoir et déployer une infrastructure Big Data distribuée et conteneurisée.
-- Mettre en place une chaîne d'ingestion des données en utilisant Apache Kafka.
-- Assurer le stockage distribué et persistant des données avec Hadoop HDFS.
-- Exploiter Apache Spark pour le traitement des données en batch et en streaming.
-- Mettre en œuvre des mécanismes de nettoyage, de transformation et de préparation des données.
-- Développer des modèles de Machine Learning pour prévoir les concentrations de polluants atmosphériques.
-- Mettre à disposition les résultats à travers une base de données et un tableau de bord interactif.
+- Mettre en place une infrastructure Big Data distribuée et conteneurisée.
+- Assurer l'ingestion des données avec Apache Kafka.
+- Mettre en œuvre le stockage distribué avec Hadoop HDFS.
+- Exploiter Apache Spark pour les traitements Batch et Streaming.
+- Nettoyer et préparer les données environnementales.
+- Développer et intégrer un modèle de Machine Learning pour la prévision de PM2.5.
+- Centraliser les résultats dans PostgreSQL.
+- Construire des dashboards de suivi et de visualisation avec Grafana.
 
 ## 4. Dataset
 
-Le projet repose sur le dataset **Beijing Multi-Site Air Quality Data**, disponible sur le dépôt UCI Machine Learning Repository.
-
-Ce jeu de données contient des observations horaires collectées auprès de 12 stations de surveillance de la qualité de l'air à Pékin, entre 2013 et 2017.
-
-**Caractéristiques du dataset :**
+Le projet utilise le dataset **Beijing Multi-Site Air Quality Data**, disponible sur l'UCI Machine Learning Repository.
 
 | Caractéristique | Description |
 |---|---|
 | Zone géographique | Pékin, Chine |
-| Période | 2013 – 2017 |
+| Période | 2013–2017 |
 | Nombre de stations | 12 |
 | Nombre d'observations | 420 768 |
 | Fréquence | Horaire |
-| Variables | Polluants atmosphériques et données météorologiques |
 | Variable cible | PM2.5 |
 
-Les données comprennent notamment les concentrations de PM2.5, PM10, SO2, NO2, CO et O3, ainsi que des variables météorologiques telles que la température, la pression atmosphérique, l'humidité et la vitesse du vent.
+Les données comprennent les concentrations de PM2.5, PM10, SO2, NO2, CO et O3, ainsi que des variables météorologiques comme la température, la pression, l'humidité et la vitesse du vent.
 
 Source : [UCI Machine Learning Repository — Beijing Multi-Site Air Quality Data](https://archive.ics.uci.edu/dataset/501/beijing+multi+site+air+quality+data)
 
 ## 5. Architecture globale
-<img width="1536" height="1024" alt="image" src="https://github.com/user-attachments/assets/652e892c-1260-4a3d-8ab7-06c2b041fad5" />
 
-La plateforme AirWatch repose sur une architecture Big Data organisée en plusieurs couches complémentaires.
+AirWatch repose sur deux voies de traitement complémentaires : une voie froide pour l'analyse historique et une voie chaude pour le traitement continu et la prédiction.
 
-### 5.1. Couche d'ingestion — Data Ingestion
+### 5.1. Vue générale
 
-Cette couche assure la collecte et l'acheminement des données vers l'environnement Big Data.
+```mermaid
+flowchart LR
+    A["Dataset UCI<br/>12 stations"] --> B["Python Producer"]
+    B --> C["Apache Kafka<br/>air-quality"]
+    C --> D["Hadoop HDFS<br/>Archivage"]
 
-- Python : lecture et préparation des données sources.
-- Apache Kafka : ingestion et transmission des flux de données.
-- Kafka Producer : publication des observations dans les topics Kafka.
+    D --> E["Spark Batch"]
+    E --> F["Nettoyage et<br/>préparation"]
+    F --> G["PostgreSQL<br/>observations_clean<br/>pm25_features"]
 
-### 5.2. Couche de stockage — Data Storage
+    C --> H["Spark Structured<br/>Streaming"]
+    I["Modèle ML<br/>stocké dans HDFS"] --> H
+    H --> J["Prédiction PM2.5<br/>à t+1h"]
+    J --> K["PostgreSQL<br/>predictions"]
 
-Voir le [guide d'archivage Kafka vers HDFS](storage/README.md) pour démarrer le job, rejouer l'historique et vérifier les données.
+    G --> L["Grafana"]
+    K --> L
+```
 
-Cette couche assure la conservation des données dans un environnement distribué.
+### 5.2. Voie froide — Cold Path (Batch)
 
-- Hadoop HDFS : stockage distribué et tolérant aux pannes.
-- NameNode : gestion des métadonnées du système de fichiers.
-- DataNodes : stockage des blocs de données.
+La voie froide est dédiée à l'exploitation des données historiques.
 
-### 5.3. Couche de traitement — Data Processing
+1. Les données sont archivées dans Hadoop HDFS.
+2. Apache Spark réalise les traitements Batch.
+3. Les données sont nettoyées et préparées.
+4. Les résultats analytiques sont stockés dans PostgreSQL, notamment dans les tables `observations_clean` et `pm25_features`.
+5. Les résultats sont exploités dans les dashboards analytiques.
 
-Cette couche permet de transformer et d'analyser les données collectées.
+**Objectif :** analyser les données historiques et préparer les données nécessaires aux traitements analytiques.
 
-- Apache Spark : moteur de traitement distribué.
-- Spark Batch Processing : traitement des données historiques.
-- Spark Structured Streaming : traitement des flux de données en continu.
-- Data Cleaning et Data Transformation : préparation et amélioration de la qualité des données.
+### 5.3. Voie chaude — Hot Path (Streaming)
 
-### 5.4. Couche analytique — Machine Learning
+La voie chaude assure le traitement continu des événements.
 
-Cette couche exploite les données préparées afin de développer des modèles prédictifs.
+1. Un producteur Python lit les fichiers CSV et publie les observations dans le topic Kafka `air-quality`.
+2. Apache Spark Structured Streaming consomme les événements.
+3. Le modèle de Machine Learning, stocké dans HDFS, est chargé pour réaliser les prédictions.
+4. Le système prédit la concentration de PM2.5 à l'horizon d'une heure.
+5. Les résultats sont enregistrés dans la table PostgreSQL `predictions`.
+6. Grafana permet de suivre les prédictions et les indicateurs de performance du Streaming.
 
-- Analyse exploratoire des données.
-- Sélection et préparation des variables.
-- Entraînement et évaluation des modèles.
-- Prévision de la concentration de PM2.5 à partir des observations précédentes.
+**Objectif :** traiter les flux de données et produire des prévisions de PM2.5.
 
-### 5.5. Couche de restitution — Data Serving & Visualization
+## 6. Machine Learning
 
-Cette couche permet de rendre les résultats accessibles et exploitables.
+Un modèle de régression linéaire développé avec Spark ML est intégré dans le pipeline Streaming.
 
-- Base de données pour la mise à disposition des résultats.
-- Tableau de bord interactif pour le suivi des indicateurs de qualité de l'air.
-- Visualisation des tendances et des prévisions de pollution.
+Il utilise les observations précédentes, les variables de pollution et les paramètres météorologiques pour prévoir la concentration de PM2.5 à l'heure suivante.
 
-## 6. Technologies utilisées
+- Variable cible : PM2.5 à t+1h.
+- Environnement : Apache Spark ML.
+- Modèle : régression linéaire.
+- Stockage du modèle : Hadoop HDFS.
+- Intégration : Spark Structured Streaming.
 
-| Technologie | Rôle dans le projet |
+## 7. Base de données et restitution
+
+Les résultats des traitements Batch et Streaming sont centralisés dans une même base PostgreSQL nommée `airwatch`.
+
+| Table | Rôle |
 |---|---|
-| Python | Développement des scripts et ingestion |
-| Apache Kafka | Gestion des flux de données |
-| Apache Spark | Traitement distribué Batch et Streaming |
-| Hadoop HDFS | Stockage distribué |
-| Docker & Docker Compose | Conteneurisation et orchestration |
-| Pandas | Manipulation et préparation des données |
-| Machine Learning | Prévision des concentrations de polluants |
-| SQL / Base de données | Stockage et consultation des résultats |
-| Outil de visualisation | Création du tableau de bord |
+| `observations_clean` | Observations historiques nettoyées |
+| `pm25_features` | Variables préparées pour les analyses et la modélisation |
+| `predictions` | Valeurs réelles et prédictions générées par le Streaming |
 
-## 7. Architecture technique cible
+**Grafana** est utilisé pour construire les dashboards de visualisation.
 
-Le flux global de données de la plateforme est organisé comme suit :
+Les dashboards permettent notamment de suivre :
+- Le volume de prédictions générées.
+- Le nombre de stations représentées.
+- Les délais de traitement.
+- Les concentrations moyennes de PM2.5 prédites.
+- Les comparaisons entre les valeurs réelles et prédites, lorsque les observations correspondantes sont disponibles.
 
-**Dataset UCI → Python Producer → Apache Kafka → Spark Structured Streaming → HDFS → Spark Processing → Machine Learning → Base de données → Dashboard**
+Les captures et résultats des visualisations sont disponibles dans le dossier [`restitution/`](restitution/).
 
-En parallèle, les données historiques peuvent être exploitées par des traitements Batch avec Apache Spark.
+## 8. Technologies utilisées
 
-L'ensemble des composants distribués est déployé dans un environnement conteneurisé avec Docker.
-
-## 8. Résultats attendus
-
-La plateforme AirWatch a pour ambition de fournir :
-
-- Une infrastructure Big Data distribuée et évolutive.
-- Une chaîne d'ingestion capable de gérer des flux de données environnementales.
-- Un système de stockage et de traitement adapté aux volumes importants de données.
-- Des analyses permettant de comprendre l'évolution de la pollution atmosphérique.
-- Un mécanisme de prévision des concentrations de PM2.5.
-- Un tableau de bord facilitant la consultation des indicateurs et des résultats prédictifs.
+| Technologie | Rôle |
+|---|---|
+| Python | Scripts d'ingestion et de préparation |
+| Apache Kafka | Ingestion et gestion des flux |
+| Hadoop HDFS | Stockage distribué et archivage |
+| Apache Spark | Traitement Batch et Streaming |
+| Spark ML | Modélisation et prédiction |
+| PostgreSQL | Stockage des résultats |
+| Grafana | Visualisation et monitoring |
+| Pandas | Manipulation des données |
+| Docker & Docker Compose | Conteneurisation et déploiement |
 
 ## 9. Organisation du projet
 
-Le développement de la plateforme est organisé autour de plusieurs modules :
+| Dossier | Contenu |
+|---|---|
+| `infra/` | Infrastructure Docker et configuration des services |
+| `data/` | Fichiers CSV du dataset |
+| `ingestion/` | Scripts Python d'ingestion et de replay |
+| `storage/` | Archivage et stockage HDFS |
+| `streaming/` | Traitement continu et prédictions |
+| `restitution/` | Captures des dashboards et résultats |
+| `docs/` | Documentation et schémas d'architecture |
 
-- **Infrastructure :** déploiement et configuration du cluster Big Data.
-- **Ingestion :** collecte et transmission des données avec Kafka.
-- **Stockage :** organisation et conservation des données avec HDFS.
-- **Traitement :** traitement Batch et Streaming avec Spark.
-- **Machine Learning :** développement et évaluation des modèles prédictifs.
-- **Restitution :** stockage des résultats et visualisation à travers un dashboard.
+## 10. Résultats et perspectives
+
+Le projet a permis de mettre en place une chaîne de traitement combinant Batch et Streaming, d'intégrer un modèle prédictif dans le flux de données et de centraliser les résultats dans PostgreSQL.
+
+Les perspectives d'amélioration comprennent :
+- L'élargissement des tests à l'ensemble des observations et des stations.
+- L'amélioration et la comparaison des modèles prédictifs.
+- Le renforcement du suivi des performances du pipeline.
+- L'enrichissement des dashboards analytiques et de monitoring.
+
+---
 
 **Projet académique Big Data — AirWatch**
