@@ -1,0 +1,29 @@
+# Dataset
+data/*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Logs
+*.log
+logs/
+
+# IDE
+.vscode/
+.idea/
+
+# Environment
+.env
+
+# Analytics
+analytics/outputs/aggregated_data/
+analytics/.ipynb_checkpoints/
+.ipynb_checkpoints/
+
+# Python environments
+.venv/
+__pycache__/
+*.pyc
